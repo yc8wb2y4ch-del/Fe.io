@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini 3 Pro - Iron Element V12</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --theme-color: #a1a1aa; 
+            --card-bg-color: rgba(15, 23, 42, 0.95);
+            --text-main: #f8fafc;
+        }
+
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: radial-gradient(circle at top left, #000000, #1e293b);
+            font-family: 'Inter', "Microsoft YaHei", sans-serif;
+            color: var(--text-main);
+            overflow: hidden;
+            perspective: 1500px;
+        }
+
+        /* --- 卡牌容器 --- */
+        .card-wrapper {
+            position: relative;
+            width: 420px;
+            height: 700px;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .card-wrapper.flipped { transform: rotateY(180deg); }
+
+        .face {
+            position: absolute; width: 100%; height: 100%;
+            backface-visibility: hidden; border-radius: 24px; overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: background 0.5s ease;
+        }
+
+        /* 正面 */
+        .front {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 2;
+            cursor: pointer;
+        }
+        .front-symbol {
+            font-size: 8rem; font-weight: 900;
+            background: linear-gradient(135deg, #fff 0%, var(--theme-color) 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 10px; letter-spacing: -4px;
+        }
+        .front-name { font-size: 2.5rem; font-weight: 700; letter-spacing: 4px; color: #94a3b8; }
+        .front-number { position: absolute; top: 30px; left: 30px; font-family: 'JetBrains Mono'; font-size: 1.5rem; color: var(--theme-color); }
+        .click-hint { position: absolute; bottom: 30px; font-size: 0.9rem; color: rgba(255,255,255,0.4); animation: pulse 2s infinite; }
+
+        /* 背面 */
+        .back {
+            background: var(--card-bg-color);
+            backdrop-filter: blur(20px);
+            transform: rotateY(180deg); display: flex; flex-direction: column; z-index: 1;
+            border: 1px solid var(--theme-color);
+        }
+        .back-header { padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .back-title { font-weight: 700; color: #fff; }
+        .close-btn { cursor: pointer; font-size: 1.2rem; opacity: 0.7; }
+
+        /* --- 1. 数据层 --- */
+        .data-layer { display: flex; height: 200px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        
+        .model-area {
+            width: 50%; position: relative; cursor: grab;
+            background: radial-gradient(circle at center, rgba(255,255,255,0.1) 0%, transparent 70%);
+            overflow: hidden;
+        }
+        .model-area:active { cursor: grabbing; }
+
+        .expand-btn {
+            position: absolute; bottom: 10px; right: 10px;
+            width: 32px; height: 32px;
+            background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 8px; color: #fff;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; transition: 0.2s; z-index: 10;
+        }
+        .expand-btn:hover { background: #fff; color: #000; }
+
+        .props-list { width: 50%; padding: 15px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+        .prop-row { display: flex; justify-content: space-between; font-size: 0.8rem; align-items: center; }
+        .prop-label { color: rgba(255,255,255,0.6); }
+        .prop-val { font-family: 'JetBrains Mono'; color: #fff; font-weight: 500; }
+        
+        .pt-btn {
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+            margin-top: 8px; padding: 6px;
+            background: rgba(255,255,255,0.1); border-radius: 6px;
+            cursor: pointer; border: 1px solid rgba(255,255,255,0.2);
+            font-size: 0.75rem; transition: 0.2s; color: #fff;
+        }
+        .pt-btn:hover { background: rgba(255,255,255,0.3); }
+
+        /* --- 2. 性质层 --- */
+        .properties-layer { padding: 15px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); flex-grow: 1; }
+        .section-title { font-size: 0.8rem; font-weight: 700; color: rgba(255,255,255,0.7); margin-bottom: 10px; display: flex; justify-content: space-between; }
+        
+        .valence-selector { display: flex; gap: 8px; margin-bottom: 20px; }
+        .v-btn { flex: 1; padding: 8px 0; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; background: rgba(0,0,0,0.2); color: rgba(255,255,255,0.6); cursor: pointer; text-align: center; font-size: 0.8rem; transition: all 0.3s; }
+        .v-btn.active { background: #fff; color: #000; font-weight: bold; box-shadow: 0 0 15px rgba(255,255,255,0.3); border-color: #fff; }
+
+        /* 物理控制台 */
+        .temp-control { display: flex; flex-direction: column; gap: 8px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; }
+        .temp-display { display: flex; justify-content: space-between; font-family: 'JetBrains Mono'; font-size: 0.9rem; color: #fff; align-items: center; }
+        .mp-bp-display { display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; margin-top: 4px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 6px; }
+        .state-badge { padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; background: #334155; color: #94a3b8; transition: 0.3s; }
+        
+        input[type=range] { width: 100%; -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 14px; width: 14px; border-radius: 50%; background: #fff; cursor: pointer; margin-top: -5px; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: rgba(255,255,255,0.3); border-radius: 2px; }
+
+        /* --- 3. 生活层 --- */
+        .life-layer { padding: 15px; background: rgba(0,0,0,0.2); display: flex; justify-content: space-around; }
+        .life-icon { 
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+            cursor: pointer; opacity: 0.8; transition: 0.2s; 
+        }
+        .life-icon:hover { transform: translateY(-3px); opacity: 1; }
+        .icon-emoji { font-size: 1.5rem; background: rgba(255,255,255,0.1); width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; }
+        .icon-label { font-size: 0.7rem; color: #94a3b8; }
+
+        /* --- 模态框：全屏模型 --- */
+        #fullscreenContainer {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, #1e293b 0%, #000 100%);
+            z-index: 9999; display: none; perspective: 1000px;
+        }
+        #fullscreenContainer.active { display: block; }
+        .fs-close-btn { position: absolute; top: 30px; right: 30px; padding: 10px 20px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 30px; cursor: pointer; z-index: 10000; font-weight: bold; }
+
+        /* --- 模态框：图片展示 --- */
+        #imageModal {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.9); backdrop-filter: blur(10px);
+            z-index: 20000; display: none; justify-content: center; align-items: center;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        #imageModal.active { display: flex; opacity: 1; }
+        .img-container { position: relative; max-width: 90%; max-height: 90%; }
+        .img-container img { max-width: 100%; max-height: 80vh; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 0 50px rgba(0,0,0,0.8); }
+        .img-caption { text-align: center; color: #fff; margin-top: 15px; font-size: 1.2rem; font-weight: bold; }
+        .img-close { position: absolute; top: -40px; right: 0; color: #fff; font-size: 2rem; cursor: pointer; }
+
+        /* --- 模态框：元素周期表 --- */
+        .pt-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0,0,0,0.9); z-index: 10001;
+            display: none; justify-content: center; align-items: center;
+        }
+        .pt-overlay.active { display: flex; }
+        .pt-container { width: 95%; max-width: 900px; padding: 20px; background: #0f172a; border-radius: 12px; position: relative; border: 1px solid #334155; }
+        .pt-grid { display: grid; grid-template-columns: repeat(18, 1fr); gap: 3px; }
+        .pt-cell {
+            aspect-ratio: 1; background: #1e293b; border-radius: 2px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 0.7rem; color: #475569; cursor: default; position: relative;
+            font-family: 'Inter', sans-serif; font-weight: 500;
+        }
+        .pt-cell.empty { background: transparent; }
+        .pt-cell.highlight { 
+            background: #f59e0b; color: #000; font-weight: bold; transform: scale(1.3); 
+            box-shadow: 0 0 15px #f59e0b; z-index: 10; border-radius: 4px; cursor: help;
+        }
+        .pt-cell.highlight:hover::after {
+            content: attr(data-tooltip); position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%);
+            background: #fff; color: #000; padding: 4px 8px; border-radius: 4px;
+            white-space: nowrap; font-size: 0.7rem; pointer-events: none;
+        }
+        .pt-close { position: absolute; top: -15px; right: -15px; width: 30px; height: 30px; background: #ef4444; color: #fff; border-radius: 50%; text-align: center; line-height: 30px; cursor: pointer; font-weight: bold; }
+
+        /* --- 3D 粒子系统 --- */
+        .stage { width: 100%; height: 100%; transform-style: preserve-3d; display: flex; justify-content: center; align-items: center; }
+        .atom-group { position: relative; width: 0; height: 0; transform-style: preserve-3d; transition: transform 0.1s; }
+        .billboard-particle { 
+            position: absolute; border-radius: 50%; transform-style: preserve-3d; 
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            transition: transform 0.5s ease-out;
+        }
+        .nucleus-p { width: 12px; height: 12px; background: radial-gradient(circle at 30% 30%, #fca5a5, #ef4444, #7f1d1d); }
+        .nucleus-n { width: 12px; height: 12px; background: radial-gradient(circle at 30% 30%, #e2e8f0, #64748b, #1e293b); }
+        .electron { width: 6px; height: 6px; background: radial-gradient(circle at 30% 30%, #fff, #38bdf8); box-shadow: 0 0 6px #38bdf8; }
+        .orbit-ring { position: absolute; top: 50%; left: 50%; border-radius: 50%; border: 1px solid rgba(255,255,255,0.15); transform-style: preserve-3d; pointer-events: none; }
+
+        /* 物理特效 */
+        .atom-solid .nucleus-p, .atom-solid .nucleus-n { animation: jitter 0.5s infinite linear; }
+        @keyframes jitter { 0% { margin-top: 0; } 25% { margin-top: 1px; } 50% { margin-top: 0; } 75% { margin-top: -1px; } 100% { margin-top: 0; } }
+        .atom-liquid .nucleus-p, .atom-liquid .nucleus-n { animation: breathe 2s infinite ease-in-out; }
+        @keyframes breathe { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.1); } }
+        .atom-gas .nucleus-p, .atom-gas .nucleus-n { opacity: 0.6; }
+
+        @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 0.8; } }
+    </style>
+</head>
+<body>
+
+    <!-- 全屏 3D 挂载点 -->
+    <div id="fullscreenContainer">
+        <div class="fs-close-btn" onclick="toggleFullscreen(false)">✕ 返回卡牌</div>
+    </div>
+
+    <!-- 图片展示 Lightbox -->
+    <div id="imageModal" onclick="closeImage()">
+        <div class="img-container" onclick="event.stopPropagation()">
+            <div class="img-close" onclick="closeImage()">✕</div>
+            <img id="lightboxImg" src="" alt="Scene">
+            <div class="img-caption" id="lightboxCaption"></div>
+        </div>
+    </div>
+
+    <!-- 元素周期表 -->
+    <div class="pt-overlay" id="ptOverlay">
+        <div class="pt-container">
+            <div class="pt-close" onclick="closeTable()">✕</div>
+            <h3 style="color:#fff; text-align:center; margin-top:0;">元素周期表 - 铁 (Fe)</h3>
+            <div class="pt-grid" id="ptGrid"></div>
+        </div>
+    </div>
+
+    <!-- 主卡牌 -->
+    <div class="card-wrapper" id="cardWrapper">
+        
+        <!-- 正面 -->
+        <div class="face front" onclick="flipCard(true)">
+            <div class="front-number">26</div>
+            <div class="front-symbol">Fe</div>
+            <div class="front-name">铁</div>
+            <div class="click-hint">点击展开卡牌</div>
+        </div>
+
+        <!-- 背面 -->
+        <div class="face back">
+            <div class="back-header">
+                <div class="back-title">元素详情</div>
+                <div class="close-btn" onclick="flipCard(false)">✕</div>
+            </div>
+
+            <!-- 数据层 -->
+            <div class="data-layer">
+                <div class="model-area" id="miniModelContainer">
+                    <div class="stage" id="mainStage">
+                        <div class="atom-group atom-solid" id="atom"></div>
+                    </div>
+                    <div class="expand-btn" onclick="toggleFullscreen(true)" title="全屏查看">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                        </svg>
+                    </div>
+                </div>
+                
+                <div class="props-list">
+                    <div class="prop-row"><span class="prop-label">原子量</span><span class="prop-val">55.845</span></div>
+                    <div class="prop-row"><span class="prop-label">位置</span><span class="prop-val">第4周期, 第8族</span></div>
+                    <div class="pt-btn" onclick="openTable()">
+                        <span>📅 查看元素周期表</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 性质层 -->
+            <div class="properties-layer">
+                <div class="section-title">
+                    <span>化学价态 (控制背景色)</span>
+                </div>
+                <div class="valence-selector">
+                    <div class="v-btn active" onclick="changeValence(0, this)">Fe⁰ (金属灰)</div>
+                    <div class="v-btn" onclick="changeValence(2, this)">Fe²⁺ (浅绿)</div>
+                    <div class="v-btn" onclick="changeValence(3, this)">Fe³⁺ (金黄)</div>
+                </div>
+
+                <div class="section-title">
+                    <span>物理相变 (控制模型)</span>
+                    <span id="stateBadge" class="state-badge" style="background:#38bdf8; color:#000;">固态</span>
+                </div>
+                <div class="temp-control">
+                    <div class="temp-display">
+                        <span>当前温度</span>
+                        <span id="tempVal" style="color:#fff; font-weight:bold;">25°C</span>
+                    </div>
+                    <input type="range" id="tempSlider" min="-273" max="3500" value="25" oninput="updatePhysics(this.value)">
+                    <div class="mp-bp-display">
+                        <span>熔点: 1538°C</span>
+                        <span>沸点: 2862°C</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 生活层 -->
+            <div class="life-layer">
+                <div class="life-icon" onclick="showImage('https://p3-dreamina-sign.byteimg.com/tos-cn-i-tb4s082cfz/50b0463f53c745479012aa373627d1b0~tplv-tb4s082cfz-aigc_resize:1080:1080.webp?lk3s=4fa96020&x-expires=1769040000&x-signature=OnvOijqPv4aHAYCU%2BXmzmcF9qmo%3D', '血红蛋白中的铁')">
+                    <div class="icon-emoji">🩸</div>
+                    <div class="icon-label">血红蛋白</div>
+                </div>
+                <div class="life-icon" onclick="showImage('https://p26-dreamina-sign.byteimg.com/tos-cn-i-tb4s082cfz/51c924b702344c85b9a09c083dba8811~tplv-tb4s082cfz-aigc_resize:1080:1080.webp?lk3s=43402efa&x-expires=1769040000&x-signature=U9r%2B5XLe2aPdsnw%2F3OAmc8%2FainI%3D&format=.webp', '现代钢结构建筑')">
+                    <div class="icon-emoji">🏗️</div>
+                    <div class="icon-label">钢建筑</div>
+                </div>
+                <div class="life-icon" onclick="showImage('https://p3-dreamina-sign.byteimg.com/tos-cn-i-tb4s082cfz/dd2de1d6b9954adabead86634a110b63~tplv-tb4s082cfz-aigc_resize:1080:1080.webp?lk3s=43402efa&x-expires=1769040000&x-signature=rLLY3RWDexDTYOQAxl4kumI4J%2BA%3D&format=.webp', '电磁铁应用')">
+                    <div class="icon-emoji">🧲</div>
+                    <div class="icon-label">磁铁</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 全局变量 ---
+        const root = document.documentElement;
+        const cardWrapper = document.getElementById('cardWrapper');
+        const atom = document.getElementById('atom');
+        const mainStage = document.getElementById('mainStage');
+        const miniModelContainer = document.getElementById('miniModelContainer');
+        const fullscreenContainer = document.getElementById('fullscreenContainer');
+        
+        let allParticles = [];
+        let nucleusParticles = [];
+        let modelScale = 1; // 缩放比例
+
+        // 元素符号列表 (前 112 个元素，用于填充网格)
+        const elementSymbols = [
+            "H",                                                                                                  "He",
+            "Li", "Be",                                                             "B",  "C",  "N",  "O",  "F",  "Ne",
+            "Na", "Mg",                                                             "Al", "Si", "P",  "S",  "Cl", "Ar",
+            "K",  "Ca", "Sc", "Ti", "V",  "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr",
+            "Rb", "Sr", "Y",  "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I",  "Xe",
+            "Cs", "Ba", "La", "Hf", "Ta", "W",  "Re", "Os", "Ir", "Pt", "Au", "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn",
+            "Fr", "Ra", "Ac", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn"
+        ];
+
+        // 翻转
+        function flipCard(isFlipped) {
+            if (isFlipped) cardWrapper.classList.add('flipped');
+            else cardWrapper.classList.remove('flipped');
+        }
+
+        // --- 图片展示逻辑 ---
+        function showImage(url, caption) {
+            const modal = document.getElementById('imageModal');
+            const img = document.getElementById('lightboxImg');
+            const cap = document.getElementById('lightboxCaption');
+            img.src = url;
+            cap.innerText = caption;
+            modal.classList.add('active');
+        }
+        function closeImage() {
+            document.getElementById('imageModal').classList.remove('active');
+            setTimeout(() => { document.getElementById('lightboxImg').src = ""; }, 300);
+        }
+
+        // --- 3D 模型逻辑 ---
+        function toggleFullscreen(isFull) {
+            if (isFull) {
+                fullscreenContainer.classList.add('active');
+                fullscreenContainer.appendChild(mainStage);
+                rotX = -10; rotY = 0; modelScale = 1.5; // 全屏默认放大一点
+            } else {
+                fullscreenContainer.classList.remove('active');
+                miniModelContainer.appendChild(mainStage);
+                miniModelContainer.insertBefore(mainStage, miniModelContainer.querySelector('.expand-btn'));
+                modelScale = 1; // 恢复默认大小
+            }
+        }
+
+        function initAtom() {
+            // 核
+            for(let i=0; i<30; i++) {
+                const p = document.createElement('div');
+                const isProton = Math.random() > 0.55; 
+                p.className = `billboard-particle ${isProton ? 'nucleus-p' : 'nucleus-n'}`;
+                const r = 12; 
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos((Math.random() * 2) - 1);
+                const x = r * Math.sin(phi) * Math.cos(theta);
+                const y = r * Math.sin(phi) * Math.sin(theta);
+                const z = r * Math.cos(phi);
+                p.dataset.origX = x; p.dataset.origY = y; p.dataset.origZ = z;
+                p.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+                atom.appendChild(p);
+                allParticles.push(p);
+                nucleusParticles.push(p);
+            }
+            // 电子层
+            [50, 80, 110, 140].forEach((rad, idx) => {
+                const orbit = document.createElement('div');
+                orbit.className = 'orbit-ring';
+                orbit.style.width = rad*2 + 'px'; orbit.style.height = rad*2 + 'px';
+                orbit.style.transform = `translate(-50%, -50%) rotateX(${50 + idx*15}deg) rotateY(${idx*30}deg)`;
+                atom.appendChild(orbit);
+                const count = idx * 4 + 2;
+                for(let i=0; i<count; i++) {
+                    const wrap = document.createElement('div');
+                    wrap.style.position = 'absolute'; wrap.style.top='50%'; wrap.style.left='50%';
+                    wrap.style.transformStyle = 'preserve-3d';
+                    wrap.style.transform = `rotateY(${(i/count)*6.28}rad)`;
+                    const el = document.createElement('div');
+                    el.className = 'billboard-particle electron';
+                    wrap.animate([
+                        { transform: `rotateZ(0deg) translate(${rad}px) rotateZ(0deg)` },
+                        { transform: `rotateZ(360deg) translate(${rad}px) rotateZ(-360deg)` }
+                    ], { duration: (2+idx)*1000, iterations: Infinity, easing: 'linear' });
+                    wrap.appendChild(el);
+                    orbit.appendChild(wrap);
+                    allParticles.push(el);
+                }
+            });
+        }
+        initAtom();
+
+        // 3D 交互 (旋转 + 缩放)
+        let isDragging = false, lastX, lastY, rotX = -10, rotY = 0;
+        
+        mainStage.addEventListener('mousedown', e => { isDragging=true; lastX=e.clientX; lastY=e.clientY; e.stopPropagation(); });
+        window.addEventListener('mouseup', () => isDragging=false);
+        window.addEventListener('mousemove', e => {
+            if(!isDragging) return;
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            rotY += dx * 0.5;
+            rotX -= dy * 0.5;
+            lastX = e.clientX; lastY = e.clientY;
+        });
+
+        // 滚轮缩放监听
+        mainStage.addEventListener('wheel', e => {
+            e.preventDefault();
+            const delta = e.deltaY * -0.001;
+            modelScale += delta;
+            // 限制缩放范围
+            modelScale = Math.min(Math.max(0.5, modelScale), 4);
+        }, { passive: false });
+
+        function animate() {
+            if(!isDragging) rotY += 0.3;
+            // 应用旋转和缩放
+            atom.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${modelScale})`;
+            
+            // 粒子反向旋转 (Billboard) - 注意：缩放不影响 Billboard 的角度计算
+            const counterRot = `rotateY(${-rotY}deg) rotateX(${-rotX}deg)`;
+            
+            allParticles.forEach(p => {
+                if(p.classList.contains('electron')) {
+                    p.style.transform = counterRot;
+                } else {
+                    if (!atom.classList.contains('atom-gas')) {
+                        p.style.transform = `translate3d(${p.dataset.origX}px, ${p.dataset.origY}px, ${p.dataset.origZ}px) ${counterRot}`;
+                    } else {
+                        const currentTrans = p.style.transform.match(/translate3d$[^)]+$/);
+                        if(currentTrans) p.style.transform = `${currentTrans[0]} ${counterRot}`;
+                    }
+                }
+            });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+
+        // --- 物理相变 ---
+        const MP = 1538, BP = 2862;
+        const tempVal = document.getElementById('tempVal');
+        const stateBadge = document.getElementById('stateBadge');
+
+        function updatePhysics(temp) {
+            temp = parseInt(temp);
+            tempVal.innerText = temp + "°C";
+            atom.classList.remove('atom-solid', 'atom-liquid', 'atom-gas');
+            if (temp < MP) {
+                stateBadge.innerText = "固态"; stateBadge.style.background = "#38bdf8"; stateBadge.style.color = "#000";
+                atom.classList.add('atom-solid'); resetParticles();
+            } else if (temp >= MP && temp < BP) {
+                stateBadge.innerText = "液态"; stateBadge.style.background = "#f97316"; stateBadge.style.color = "#fff";
+                atom.classList.add('atom-liquid'); resetParticles();
+            } else {
+                stateBadge.innerText = "气态"; stateBadge.style.background = "#ef4444"; stateBadge.style.color = "#fff";
+                atom.classList.add('atom-gas'); scatterParticles(temp);
+            }
+        }
+        function resetParticles() {
+            nucleusParticles.forEach(p => { p.style.transform = `translate3d(${p.dataset.origX}px, ${p.dataset.origY}px, ${p.dataset.origZ}px)`; });
+        }
+        function scatterParticles(temp) {
+            const energy = (temp - BP) / 500 + 1;
+            nucleusParticles.forEach(p => {
+                const x = parseFloat(p.dataset.origX) * energy * (1 + Math.random());
+                const y = parseFloat(p.dataset.origY) * energy * (1 + Math.random());
+                const z = parseFloat(p.dataset.origZ) * energy * (1 + Math.random());
+                p.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+            });
+        }
+
+        // --- 化学价态 ---
+        function changeValence(val, btn) {
+            document.querySelectorAll('.v-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            let bgColor, themeColor;
+            if (val === 0) { bgColor = 'rgba(15, 23, 42, 0.95)'; themeColor = '#a1a1aa'; }
+            else if (val === 2) { bgColor = 'rgba(20, 40, 20, 0.95)'; themeColor = '#84cc16'; }
+            else if (val === 3) { bgColor = 'rgba(40, 30, 10, 0.95)'; themeColor = '#eab308'; }
+            root.style.setProperty('--card-bg-color', bgColor);
+            root.style.setProperty('--theme-color', themeColor);
+        }
+
+        // --- 元素周期表 (数据填充) ---
+        function openTable() {
+            const overlay = document.getElementById('ptOverlay');
+            const grid = document.getElementById('ptGrid');
+            overlay.classList.add('active');
+
+            if(grid.innerHTML === '') {
+                // 简单的计数器，用于从数组中取元素
+                let atomicNumCounter = 0;
+
+                for(let i=1; i<=126; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'pt-cell';
+                    const col = (i-1) % 18 + 1;
+                    const row = Math.ceil(i / 18);
+                    
+                    // 判断是否为空位
+                    let isEmpty = false;
+                    if(row === 1 && col > 1 && col < 18) isEmpty = true;
+                    if((row === 2 || row === 3) && col > 2 && col < 13) isEmpty = true;
+                    
+                    if(isEmpty) {
+                        cell.classList.add('empty');
+                    } else {
+                        // 填充元素符号
+                        if (atomicNumCounter < elementSymbols.length) {
+                            cell.innerText = elementSymbols[atomicNumCounter];
+                            atomicNumCounter++;
+                        }
+                        
+                        // 高亮 Fe
+                        if(row === 4 && col === 8) {
+                            cell.classList.add('highlight');
+                            cell.dataset.tooltip = "第4周期, 第8族";
+                        }
+                    }
+                    grid.appendChild(cell);
+                }
+            }
+        }
+        function closeTable() { document.getElementById('ptOverlay').classList.remove('active'); }
+    </script>
+</body>
+</html>
